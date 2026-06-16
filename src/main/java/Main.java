@@ -125,6 +125,7 @@ public class Main {
 
                 if (outFile != null) {
                     File out = new File(outFile);
+                    if (!out.isAbsolute()) out = new File(currentDirectory, outFile);
                     if (out.getParentFile() != null) out.getParentFile().mkdirs();
 
                     try (PrintStream ps = new PrintStream(new FileOutputStream(out, appendOut))) {
@@ -134,6 +135,7 @@ public class Main {
 
                 if (errFile != null) {
                     File err = new File(errFile);
+                    if (!err.isAbsolute()) err = new File(currentDirectory, errFile);
                     if (err.getParentFile() != null) err.getParentFile().mkdirs();
 
                     try (PrintStream ps = new PrintStream(new FileOutputStream(err, appendErr))) {
@@ -158,6 +160,12 @@ public class Main {
     private static String findExecutable(String command) {
         String pathEnv = System.getenv("PATH");
         if (pathEnv == null) return null;
+
+        // If the command is a path (absolute or relative), check it directly
+        File cmdFile = new File(command);
+        if (cmdFile.exists() && cmdFile.isFile() && cmdFile.canExecute()) {
+            return cmdFile.getAbsolutePath();
+        }
 
         String[] paths = pathEnv.split(File.pathSeparator);
 
