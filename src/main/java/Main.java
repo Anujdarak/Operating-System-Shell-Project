@@ -105,8 +105,9 @@ public class Main {
                     }
                 }
 
-                String execPath = findExecutable(cmdParts.get(0));
-                if (execPath == null) {
+                if (cmdParts.isEmpty()) continue;
+
+                if (findExecutable(cmdParts.get(0)) == null) {
                     System.out.println(input + ": command not found");
                     continue;
                 }
