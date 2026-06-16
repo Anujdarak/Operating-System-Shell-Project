@@ -52,7 +52,7 @@ public class Main {
                 List<String> parts = parse(input);
                 String cmd = parts.get(1);
 
-                if (isBuiltin(cmd)) {
+                if (cmd.equals("echo") || cmd.equals("exit") || cmd.equals("type") || cmd.equals("pwd") || cmd.equals("cd") || cmd.equals("jobs")) {
                     System.out.println(cmd + " is a shell builtin");
                 } else {
                     String path = findExecutable(cmd);
@@ -65,7 +65,6 @@ public class Main {
             }
 
             else if (input.equals("jobs")) {
-                // stage placeholder
             }
 
             else {
@@ -92,20 +91,16 @@ public class Main {
                     if (p.equals(">") || p.equals("1>")) {
                         outFile = parts.get(++i);
                         appendOut = false;
-                    }
-                    else if (p.equals(">>") || p.equals("1>>")) {
+                    } else if (p.equals(">>") || p.equals("1>>")) {
                         outFile = parts.get(++i);
                         appendOut = true;
-                    }
-                    else if (p.equals("2>")) {
+                    } else if (p.equals("2>")) {
                         errFile = parts.get(++i);
                         appendErr = false;
-                    }
-                    else if (p.equals("2>>")) {
+                    } else if (p.equals("2>>")) {
                         errFile = parts.get(++i);
                         appendErr = true;
-                    }
-                    else {
+                    } else {
                         cmdParts.add(p);
                     }
                 }
@@ -120,8 +115,8 @@ public class Main {
 
                 ProcessBuilder pb = new ProcessBuilder(cmdParts);
                 pb.directory(new File(currentDirectory));
-                Process process = pb.start();
 
+                Process process = pb.start();
                 int pid = (int) process.pid();
 
                 if (background) {
@@ -133,8 +128,7 @@ public class Main {
                     File out = new File(outFile);
                     if (out.getParentFile() != null) out.getParentFile().mkdirs();
 
-                    try (PrintStream ps = new PrintStream(
-                            new FileOutputStream(out, appendOut))) {
+                    try (PrintStream ps = new PrintStream(new FileOutputStream(out, appendOut))) {
                         process.getInputStream().transferTo(ps);
                     }
                 } else {
@@ -145,8 +139,7 @@ public class Main {
                     File err = new File(errFile);
                     if (err.getParentFile() != null) err.getParentFile().mkdirs();
 
-                    try (PrintStream ps = new PrintStream(
-                            new FileOutputStream(err, appendErr))) {
+                    try (PrintStream ps = new PrintStream(new FileOutputStream(err, appendErr))) {
                         process.getErrorStream().transferTo(ps);
                     }
                 } else {
@@ -156,15 +149,6 @@ public class Main {
                 process.waitFor();
             }
         }
-    }
-
-    private static boolean isBuiltin(String cmd) {
-        return cmd.equals("echo")
-                || cmd.equals("exit")
-                || cmd.equals("type")
-                || cmd.equals("pwd")
-                || cmd.equals("cd")
-                || cmd.equals("jobs");
     }
 
     private static String findExecutable(String command) {
@@ -179,6 +163,7 @@ public class Main {
                 return file.getAbsolutePath();
             }
         }
+
         return null;
     }
 
