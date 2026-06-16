@@ -1,6 +1,4 @@
 import java.io.File;
-import java.io.FileOutputStream;
-import java.io.PrintStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Scanner;
@@ -55,7 +53,7 @@ public class Main {
                 if (isBuiltin(cmd)) {
                     System.out.println(cmd + " is a shell builtin");
                 } else {
-                    String path = findExecutable(cmd);
+                    String path = findExecutable(cmd, currentDirectory);
                     if (path != null) {
                         System.out.println(cmd + " is " + path);
                     } else {
@@ -107,7 +105,7 @@ public class Main {
 
                 if (cmdParts.isEmpty()) continue;
 
-                if (findExecutable(cmdParts.get(0)) == null) {
+                if (findExecutable(cmdParts.get(0), currentDirectory) == null) {
                     System.out.println(input + ": command not found");
                     continue;
                 }
@@ -115,32 +113,32 @@ public class Main {
                 ProcessBuilder pb = new ProcessBuilder(cmdParts);
                 pb.directory(new File(currentDirectory));
 
+                // Configure stdout redirection
+                if (outFile != null) {
+                    File out = new File(outFile);
+                    if (!out.isAbsolute()) out = new File(currentDirectory, outFile);
+                    if (out.getParentFile() != null) out.getParentFile().mkdirs();
+                    pb.redirectOutput(appendOut ? ProcessBuilder.Redirect.appendTo(out) : ProcessBuilder.Redirect.to(out));
+                } else {
+                    pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                }
+
+                // Configure stderr redirection
+                if (errFile != null) {
+                    File err = new File(errFile);
+                    if (!err.isAbsolute()) err = new File(currentDirectory, errFile);
+                    if (err.getParentFile() != null) err.getParentFile().mkdirs();
+                    pb.redirectError(appendErr ? ProcessBuilder.Redirect.appendTo(err) : ProcessBuilder.Redirect.to(err));
+                } else {
+                    pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+                }
+
                 Process process = pb.start();
                 int pid = (int) process.pid();
 
                 if (background) {
                     System.out.println("[1] " + pid);
                     continue;
-                }
-
-                if (outFile != null) {
-                    File out = new File(outFile);
-                    if (!out.isAbsolute()) out = new File(currentDirectory, outFile);
-                    if (out.getParentFile() != null) out.getParentFile().mkdirs();
-
-                    try (PrintStream ps = new PrintStream(new FileOutputStream(out, appendOut))) {
-                        process.getInputStream().transferTo(ps);
-                    }
-                }
-
-                if (errFile != null) {
-                    File err = new File(errFile);
-                    if (!err.isAbsolute()) err = new File(currentDirectory, errFile);
-                    if (err.getParentFile() != null) err.getParentFile().mkdirs();
-
-                    try (PrintStream ps = new PrintStream(new FileOutputStream(err, appendErr))) {
-                        process.getErrorStream().transferTo(ps);
-                    }
                 }
 
                 process.waitFor();
@@ -157,12 +155,15 @@ public class Main {
                 || cmd.equals("jobs");
     }
 
-    private static String findExecutable(String command) {
+    private static String findExecutable(String command, String currentDirectory) {
         String pathEnv = System.getenv("PATH");
-        if (pathEnv == null) return null;
+        if (pathEnv == null) pathEnv = "";
 
-        // If the command is a path (absolute or relative), check it directly
+        // If the command looks like a path, resolve against shell currentDirectory
         File cmdFile = new File(command);
+        if (!cmdFile.isAbsolute()) {
+            cmdFile = new File(currentDirectory, command);
+        }
         if (cmdFile.exists() && cmdFile.isFile() && cmdFile.canExecute()) {
             return cmdFile.getAbsolutePath();
         }
