@@ -4,6 +4,7 @@ import java.util.Scanner;
 public class Main {
     public static void main(String[] args) throws Exception {
         Scanner sc = new Scanner(System.in);
+        String currentDirectory = System.getProperty("user.dir");
 
         while (true) {
             System.out.print("$ ");
@@ -17,7 +18,18 @@ public class Main {
                 System.out.println(input.substring(5));
             }
             else if (input.equals("pwd")) {
-                System.out.println(System.getProperty("user.dir"));
+                System.out.println(currentDirectory);
+            }
+            else if (input.startsWith("cd ")) {
+                String path = input.substring(3);
+
+                File dir = new File(path);
+
+                if (dir.exists() && dir.isDirectory()) {
+                    currentDirectory = dir.getCanonicalPath();
+                } else {
+                    System.out.println("cd: " + path + ": No such file or directory");
+                }
             }
             else if (input.startsWith("type ")) {
                 String cmd = input.substring(5);
@@ -25,7 +37,8 @@ public class Main {
                 if (cmd.equals("echo") ||
                     cmd.equals("exit") ||
                     cmd.equals("type") ||
-                    cmd.equals("pwd")) {
+                    cmd.equals("pwd") ||
+                    cmd.equals("cd")) {
 
                     System.out.println(cmd + " is a shell builtin");
                 } else {
@@ -44,11 +57,7 @@ public class Main {
 
                 if (path != null) {
                     ProcessBuilder pb = new ProcessBuilder(parts);
-
-                    pb.environment().put(
-                        "PATH",
-                        System.getenv("PATH")
-                    );
+                    pb.directory(new File(currentDirectory));
 
                     Process process = pb.start();
 
