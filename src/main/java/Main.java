@@ -12,8 +12,10 @@ public class Main {
         while (true) {
             System.out.print("$ ");
 
-            String input = sc.nextLine().trim();
-            if (input.isEmpty()) continue;
+            String input = sc.nextLine();
+            if (input == null || input.trim().isEmpty()) continue;
+
+            input = input.trim();
 
             if (input.equals("exit")) {
                 System.exit(0);
@@ -28,14 +30,11 @@ public class Main {
 
                 if (path.equals("~")) {
                     String home = System.getenv("HOME");
-                    if (home != null) {
-                        currentDirectory = home;
-                    }
+                    if (home != null) currentDirectory = home;
                     continue;
                 }
 
                 File dir = new File(path);
-
                 if (!dir.isAbsolute()) {
                     dir = new File(currentDirectory, path);
                 }
@@ -55,7 +54,6 @@ public class Main {
                     System.out.println(cmd + " is a shell builtin");
                 } else {
                     String path = findExecutable(cmd);
-
                     if (path != null) {
                         System.out.println(cmd + " is " + path);
                     } else {
@@ -70,7 +68,6 @@ public class Main {
                 if (parts.isEmpty()) continue;
 
                 String command = parts.get(0);
-
                 String path = findExecutable(command);
 
                 if (path != null) {
@@ -78,10 +75,8 @@ public class Main {
                     pb.directory(new File(currentDirectory));
 
                     Process process = pb.start();
-
                     process.getInputStream().transferTo(System.out);
                     process.getErrorStream().transferTo(System.err);
-
                     process.waitFor();
                 } else {
                     System.out.println(input + ": command not found");
@@ -104,21 +99,16 @@ public class Main {
 
         boolean inSingle = false;
         boolean inDouble = false;
-        boolean escape = false;
 
         for (int i = 0; i < input.length(); i++) {
             char c = input.charAt(i);
 
-            // OUTSIDE QUOTES ESCAPE
+            // BACKSLASH OUTSIDE QUOTES (FIXED)
             if (!inSingle && !inDouble && c == '\\') {
-                escape = true;
-                continue;
-            }
-
-            // ESCAPE OUTSIDE QUOTES
-            if (escape) {
-                current.append(c);
-                escape = false;
+                if (i + 1 < input.length()) {
+                    i++;
+                    current.append(input.charAt(i));
+                }
                 continue;
             }
 
@@ -128,16 +118,17 @@ public class Main {
                 continue;
             }
 
-            // DOUBLE QUOTES
+            // DOUBLE QUOTES WITH ESCAPES
             if (c == '"' && !inSingle) {
                 inDouble = !inDouble;
                 continue;
             }
 
-            // INSIDE DOUBLE QUOTES ESCAPES ONLY \" AND \\
+            // ESCAPES INSIDE DOUBLE QUOTES
             if (inDouble && c == '\\') {
                 if (i + 1 < input.length()) {
                     char next = input.charAt(i + 1);
+
                     if (next == '"' || next == '\\') {
                         current.append(next);
                         i++;
@@ -148,7 +139,7 @@ public class Main {
                 continue;
             }
 
-            // WHITESPACE SPLIT (ONLY OUTSIDE QUOTES)
+            // SPLIT OUTSIDE QUOTES
             if (!inSingle && !inDouble && Character.isWhitespace(c)) {
                 if (current.length() > 0) {
                     tokens.add(current.toString());
@@ -160,10 +151,6 @@ public class Main {
             current.append(c);
         }
 
-        if (escape) {
-            current.append('\\');
-        }
-
         if (current.length() > 0) {
             tokens.add(current.toString());
         }
@@ -173,14 +160,12 @@ public class Main {
 
     private static String findExecutable(String command) {
         String pathEnv = System.getenv("PATH");
-
         if (pathEnv == null) return null;
 
         String[] paths = pathEnv.split(File.pathSeparator);
 
         for (String p : paths) {
             File file = new File(p, command);
-
             if (file.exists() && file.isFile() && file.canExecute()) {
                 return file.getAbsolutePath();
             }
