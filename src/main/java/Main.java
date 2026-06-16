@@ -27,6 +27,7 @@ public class Main {
         String currentDirectory = System.getProperty("user.dir");
 
         while (true) {
+            reapJobs();
             System.out.print("$ ");
 
             String input = sc.nextLine();
@@ -80,43 +81,26 @@ public class Main {
             }
 
             else if (input.equals("jobs")) {
+                reapJobs();
                 if (jobs.isEmpty()) continue;
 
                 Job mostRecent = jobs.get(jobs.size() - 1);
                 Job secondMost = (jobs.size() >= 2) ? jobs.get(jobs.size() - 2) : null;
 
-                List<Job> remaining = new ArrayList<>();
                 for (Job j : jobs) {
-                    boolean alive = j.process.isAlive();
                     String marker;
                     if (j == mostRecent) marker = "+";
                     else if (j == secondMost) marker = "-";
                     else marker = " ";
 
-                    String status;
-                    String suffix;
-                    if (alive) {
-                        status = "Running";
-                        suffix = " &";
-                    } else {
-                        status = "Done";
-                        suffix = "";
-                    }
-
+                    String status = "Running";
                     int pad = 24 - status.length();
                     if (pad < 0) pad = 0;
                     StringBuilder sb = new StringBuilder();
                     for (int k = 0; k < pad; k++) sb.append(' ');
 
-                    System.out.println("[" + j.id + "]" + marker + "  " + status + sb.toString() + j.command + suffix);
-
-                    if (alive) {
-                        remaining.add(j);
-                    }
+                    System.out.println("[" + j.id + "]" + marker + "  " + status + sb.toString() + j.command + " &");
                 }
-
-                jobs.clear();
-                jobs.addAll(remaining);
             }
 
             else {
@@ -235,6 +219,29 @@ public class Main {
         }
 
         return null;
+    }
+
+    private static void reapJobs() {
+        if (jobs.isEmpty()) return;
+
+        List<Job> remaining = new ArrayList<>();
+        for (Job j : jobs) {
+            if (j.process.isAlive()) {
+                remaining.add(j);
+                continue;
+            }
+
+            String marker = (j == jobs.get(jobs.size() - 1)) ? "+" : (j == (jobs.size() >= 2 ? jobs.get(jobs.size() - 2) : null) ? "-" : " ");
+            String status = "Done";
+            int pad = 24 - status.length();
+            if (pad < 0) pad = 0;
+            StringBuilder sb = new StringBuilder();
+            for (int k = 0; k < pad; k++) sb.append(' ');
+            System.out.println("[" + j.id + "]" + marker + "  " + status + sb.toString() + j.command);
+        }
+
+        jobs.clear();
+        jobs.addAll(remaining);
     }
 
     private static List<String> parse(String input) {
