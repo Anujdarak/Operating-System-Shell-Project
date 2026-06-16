@@ -52,7 +52,7 @@ public class Main {
         for (String path : paths) {
             File file = new File(path, command);
 
-            if (file.exists() && file.isFile()) {
+            if (file.exists() && file.isFile() && file.canExecute()) {
                 return file.getAbsolutePath();
             }
         }
