@@ -1,4 +1,6 @@
 import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Scanner;
 
 public class Main {
@@ -14,22 +16,25 @@ public class Main {
             if (input.equals("exit")) {
                 System.exit(0);
             }
+
             else if (input.startsWith("echo ")) {
-                System.out.println(input.substring(5));
+                List<String> parts = parse(input);
+                // echo prints everything after command as-is joined by space rules already handled
+                System.out.println(String.join(" ", parts.subList(1, parts.size())));
             }
+
             else if (input.equals("pwd")) {
                 System.out.println(currentDirectory);
             }
+
             else if (input.startsWith("cd ")) {
-                String path = input.substring(3);
+                String path = input.substring(3).trim();
 
                 if (path.equals("~")) {
                     String home = System.getenv("HOME");
-
                     if (home != null) {
                         currentDirectory = home;
                     }
-
                     continue;
                 }
 
@@ -47,8 +52,10 @@ public class Main {
                     System.out.println("cd: " + path + ": No such file or directory");
                 }
             }
+
             else if (input.startsWith("type ")) {
-                String cmd = input.substring(5);
+                List<String> parts = parse(input);
+                String cmd = parts.get(1);
 
                 if (cmd.equals("echo") ||
                     cmd.equals("exit") ||
@@ -67,12 +74,17 @@ public class Main {
                     }
                 }
             }
+
             else {
-                String[] parts = input.split(" ");
-                String path = findExecutable(parts[0]);
+                List<String> partsList = parse(input);
+
+                if (partsList.isEmpty()) continue;
+
+                String command = partsList.get(0);
+                String path = findExecutable(command);
 
                 if (path != null) {
-                    ProcessBuilder pb = new ProcessBuilder(parts);
+                    ProcessBuilder pb = new ProcessBuilder(partsList);
                     pb.directory(new File(currentDirectory));
 
                     Process process = pb.start();
@@ -86,6 +98,38 @@ public class Main {
                 }
             }
         }
+    }
+
+    // ✅ SINGLE QUOTE PARSER (CORE OF THIS STAGE)
+    private static List<String> parse(String input) {
+        List<String> tokens = new ArrayList<>();
+        StringBuilder current = new StringBuilder();
+
+        boolean inSingleQuote = false;
+
+        for (int i = 0; i < input.length(); i++) {
+            char c = input.charAt(i);
+
+            if (c == '\'') {
+                inSingleQuote = !inSingleQuote;
+                continue; // remove quotes
+            }
+
+            if (!inSingleQuote && Character.isWhitespace(c)) {
+                if (current.length() > 0) {
+                    tokens.add(current.toString());
+                    current.setLength(0);
+                }
+            } else {
+                current.append(c);
+            }
+        }
+
+        if (current.length() > 0) {
+            tokens.add(current.toString());
+        }
+
+        return tokens;
     }
 
     private static String findExecutable(String command) {
