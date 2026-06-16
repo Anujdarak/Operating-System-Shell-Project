@@ -1,4 +1,6 @@
 import java.io.File;
+import java.io.FileOutputStream;
+import java.io.PrintStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Scanner;
@@ -46,51 +48,55 @@ public class Main {
                 }
             }
 
-            else if (input.startsWith("type ")) {
-                List<String> parts = parse(input);
-                String cmd = parts.get(1);
-
-                if (isBuiltin(cmd)) {
-                    System.out.println(cmd + " is a shell builtin");
-                } else {
-                    String path = findExecutable(cmd);
-                    if (path != null) {
-                        System.out.println(cmd + " is " + path);
-                    } else {
-                        System.out.println(cmd + ": not found");
-                    }
-                }
-            }
-
             else {
                 List<String> parts = parse(input);
-
                 if (parts.isEmpty()) continue;
 
-                String command = parts.get(0);
+                List<String> commandParts = new ArrayList<>();
+                String outputFile = null;
+
+                for (int i = 0; i < parts.size(); i++) {
+                    String p = parts.get(i);
+
+                    if (p.equals(">") || p.equals("1>")) {
+                        if (i + 1 < parts.size()) {
+                            outputFile = parts.get(i + 1);
+                            i++;
+                        }
+                    } else {
+                        commandParts.add(p);
+                    }
+                }
+
+                String command = commandParts.get(0);
                 String path = findExecutable(command);
 
                 if (path != null) {
-                    ProcessBuilder pb = new ProcessBuilder(parts);
+                    ProcessBuilder pb = new ProcessBuilder(commandParts);
                     pb.directory(new File(currentDirectory));
 
                     Process process = pb.start();
-                    process.getInputStream().transferTo(System.out);
-                    process.getErrorStream().transferTo(System.err);
+
+                    if (outputFile != null) {
+                        File out = new File(outputFile);
+                        out.getParentFile().mkdirs();
+
+                        try (PrintStream ps = new PrintStream(new FileOutputStream(out))) {
+                            process.getInputStream().transferTo(ps);
+                        }
+
+                        process.getErrorStream().transferTo(System.err);
+                    } else {
+                        process.getInputStream().transferTo(System.out);
+                        process.getErrorStream().transferTo(System.err);
+                    }
+
                     process.waitFor();
                 } else {
                     System.out.println(input + ": command not found");
                 }
             }
         }
-    }
-
-    private static boolean isBuiltin(String cmd) {
-        return cmd.equals("echo")
-                || cmd.equals("exit")
-                || cmd.equals("type")
-                || cmd.equals("pwd")
-                || cmd.equals("cd");
     }
 
     private static List<String> parse(String input) {
@@ -103,7 +109,6 @@ public class Main {
         for (int i = 0; i < input.length(); i++) {
             char c = input.charAt(i);
 
-            // BACKSLASH OUTSIDE QUOTES (FIXED)
             if (!inSingle && !inDouble && c == '\\') {
                 if (i + 1 < input.length()) {
                     i++;
@@ -112,23 +117,19 @@ public class Main {
                 continue;
             }
 
-            // SINGLE QUOTES
             if (c == '\'' && !inDouble) {
                 inSingle = !inSingle;
                 continue;
             }
 
-            // DOUBLE QUOTES WITH ESCAPES
             if (c == '"' && !inSingle) {
                 inDouble = !inDouble;
                 continue;
             }
 
-            // ESCAPES INSIDE DOUBLE QUOTES
             if (inDouble && c == '\\') {
                 if (i + 1 < input.length()) {
                     char next = input.charAt(i + 1);
-
                     if (next == '"' || next == '\\') {
                         current.append(next);
                         i++;
@@ -139,7 +140,6 @@ public class Main {
                 continue;
             }
 
-            // SPLIT OUTSIDE QUOTES
             if (!inSingle && !inDouble && Character.isWhitespace(c)) {
                 if (current.length() > 0) {
                     tokens.add(current.toString());
