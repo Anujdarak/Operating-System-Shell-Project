@@ -77,10 +77,8 @@ public class Main {
                     pb.directory(new File(currentDirectory));
 
                     Process process = pb.start();
-
                     process.getInputStream().transferTo(System.out);
                     process.getErrorStream().transferTo(System.err);
-
                     process.waitFor();
                 } else {
                     System.out.println(input + ": command not found");
@@ -108,32 +106,52 @@ public class Main {
         for (int i = 0; i < input.length(); i++) {
             char c = input.charAt(i);
 
+            // OUTSIDE QUOTES ESCAPE
+            if (!inSingle && !inDouble && escape == false && c == '\\') {
+                escape = true;
+                continue;
+            }
+
+            // ESCAPE HANDLING
             if (escape) {
                 current.append(c);
                 escape = false;
                 continue;
             }
 
-            if (!inSingle && !inDouble && c == '\\') {
-                escape = true;
-                continue;
-            }
-
+            // SINGLE QUOTES
             if (c == '\'' && !inDouble) {
                 inSingle = !inSingle;
                 continue;
             }
 
+            // DOUBLE QUOTES WITH ESCAPES
             if (c == '"' && !inSingle) {
                 inDouble = !inDouble;
                 continue;
             }
 
+            // WHITESPACE SPLIT (only outside quotes)
             if (!inSingle && !inDouble && Character.isWhitespace(c)) {
                 if (current.length() > 0) {
                     tokens.add(current.toString());
                     current.setLength(0);
                 }
+                continue;
+            }
+
+            // INSIDE DOUBLE QUOTES ESCAPE RULES
+            if (inDouble && c == '\\') {
+                if (i + 1 < input.length()) {
+                    char next = input.charAt(i + 1);
+
+                    if (next == '"' || next == '\\') {
+                        current.append(next);
+                        i++;
+                        continue;
+                    }
+                }
+                current.append(c);
                 continue;
             }
 
