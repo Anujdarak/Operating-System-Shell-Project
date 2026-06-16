@@ -303,6 +303,9 @@ public class Main {
             for (Process process : processes) {
                 process.waitFor();
             }
+            if (currentInput != null && !currentInput.isEmpty() && (pipeline.isEmpty() || isBuiltin(pipeline.get(pipeline.size() - 1).get(0)))) {
+                System.out.print(currentInput);
+            }
         } else if (!processes.isEmpty()) {
             String cmdString = buildPipelineString(pipeline);
             Process last = processes.get(processes.size() - 1);
@@ -310,6 +313,8 @@ public class Main {
             Job job = new Job(id, last.pid(), cmdString, last);
             jobs.add(job);
             System.out.println("[" + job.id + "] " + job.pid);
+        } else if (currentInput != null && !currentInput.isEmpty()) {
+            System.out.print(currentInput);
         }
     }
 
