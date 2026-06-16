@@ -67,14 +67,21 @@ public class Main {
                 }
             }
 
-            // ✅ NEW: jobs builtin (empty implementation)
             else if (input.equals("jobs")) {
-                // intentionally empty (future stages will implement)
+                // still empty (future stage)
             }
 
             else {
                 List<String> parts = parse(input);
                 if (parts.isEmpty()) continue;
+
+                boolean background = false;
+
+                // 🔥 detect &
+                if (parts.get(parts.size() - 1).equals("&")) {
+                    background = true;
+                    parts.remove(parts.size() - 1);
+                }
 
                 List<String> commandParts = new ArrayList<>();
 
@@ -121,6 +128,14 @@ public class Main {
 
                     Process process = pb.start();
 
+                    int pid = (int) process.pid(); // Java 9+
+
+                    if (background) {
+                        System.out.println("[1] " + pid);
+                        // DO NOT WAIT → background execution
+                        continue;
+                    }
+
                     // stdout
                     if (outFile != null) {
                         File out = new File(outFile);
@@ -161,7 +176,7 @@ public class Main {
                 || cmd.equals("type")
                 || cmd.equals("pwd")
                 || cmd.equals("cd")
-                || cmd.equals("jobs"); // ✅ ADDED
+                || cmd.equals("jobs");
     }
 
     private static List<String> parse(String input) {
