@@ -24,7 +24,12 @@ public class Main {
                 String path = input.substring(3);
 
                 if (path.equals("~")) {
-                    currentDirectory = System.getProperty("user.home");
+                    String home = System.getenv("HOME");
+
+                    if (home != null) {
+                        currentDirectory = home;
+                    }
+
                     continue;
                 }
 
