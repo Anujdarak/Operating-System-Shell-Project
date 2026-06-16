@@ -103,16 +103,28 @@ public class Main {
 
         boolean inSingle = false;
         boolean inDouble = false;
+        boolean escape = false;
 
         for (int i = 0; i < input.length(); i++) {
             char c = input.charAt(i);
+
+            if (escape) {
+                current.append(c);
+                escape = false;
+                continue;
+            }
+
+            if (!inSingle && !inDouble && c == '\\') {
+                escape = true;
+                continue;
+            }
 
             if (c == '\'' && !inDouble) {
                 inSingle = !inSingle;
                 continue;
             }
 
-            if (c == '\"' && !inSingle) {
+            if (c == '"' && !inSingle) {
                 inDouble = !inDouble;
                 continue;
             }
@@ -126,6 +138,10 @@ public class Main {
             }
 
             current.append(c);
+        }
+
+        if (escape) {
+            current.append('\\');
         }
 
         if (current.length() > 0) {
