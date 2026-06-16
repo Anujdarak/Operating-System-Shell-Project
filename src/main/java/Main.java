@@ -23,6 +23,11 @@ public class Main {
             else if (input.startsWith("cd ")) {
                 String path = input.substring(3);
 
+                if (path.equals("~")) {
+                    currentDirectory = System.getProperty("user.home");
+                    continue;
+                }
+
                 File dir;
 
                 if (new File(path).isAbsolute()) {
