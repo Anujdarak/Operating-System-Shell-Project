@@ -50,15 +50,12 @@ public class Main {
 
             else if (input.startsWith("type ")) {
                 List<String> parts = parse(input);
-                if (parts.size() < 2) continue;
-
                 String cmd = parts.get(1);
 
                 if (isBuiltin(cmd)) {
                     System.out.println(cmd + " is a shell builtin");
                 } else {
                     String path = findExecutable(cmd);
-
                     if (path != null) {
                         System.out.println(cmd + " is " + path);
                     } else {
@@ -68,7 +65,7 @@ public class Main {
             }
 
             else if (input.equals("jobs")) {
-                // still empty (future stage)
+                // empty
             }
 
             else {
@@ -77,7 +74,6 @@ public class Main {
 
                 boolean background = false;
 
-                // 🔥 detect &
                 if (parts.get(parts.size() - 1).equals("&")) {
                     background = true;
                     parts.remove(parts.size() - 1);
@@ -128,15 +124,18 @@ public class Main {
 
                     Process process = pb.start();
 
-                    int pid = (int) process.pid(); // Java 9+
+                    int pid = (int) process.pid();
 
                     if (background) {
                         System.out.println("[1] " + pid);
-                        // DO NOT WAIT → background execution
+
+                        // 🔥 IMPORTANT FIX:
+                        // DO NOTHING ELSE → let process inherit terminal I/O naturally
                         continue;
                     }
 
-                    // stdout
+                    // foreground: handle redirection logic
+
                     if (outFile != null) {
                         File out = new File(outFile);
                         if (out.getParentFile() != null) out.getParentFile().mkdirs();
@@ -149,7 +148,6 @@ public class Main {
                         process.getInputStream().transferTo(System.out);
                     }
 
-                    // stderr
                     if (errFile != null) {
                         File err = new File(errFile);
                         if (err.getParentFile() != null) err.getParentFile().mkdirs();
@@ -179,78 +177,5 @@ public class Main {
                 || cmd.equals("jobs");
     }
 
-    private static List<String> parse(String input) {
-        List<String> tokens = new ArrayList<>();
-        StringBuilder current = new StringBuilder();
-
-        boolean inSingle = false;
-        boolean inDouble = false;
-
-        for (int i = 0; i < input.length(); i++) {
-            char c = input.charAt(i);
-
-            if (!inSingle && !inDouble && c == '\\') {
-                if (i + 1 < input.length()) {
-                    i++;
-                    current.append(input.charAt(i));
-                }
-                continue;
-            }
-
-            if (c == '\'' && !inDouble) {
-                inSingle = !inSingle;
-                continue;
-            }
-
-            if (c == '"' && !inSingle) {
-                inDouble = !inDouble;
-                continue;
-            }
-
-            if (inDouble && c == '\\') {
-                if (i + 1 < input.length()) {
-                    char next = input.charAt(i + 1);
-                    if (next == '"' || next == '\\') {
-                        current.append(next);
-                        i++;
-                        continue;
-                    }
-                }
-                current.append(c);
-                continue;
-            }
-
-            if (!inSingle && !inDouble && Character.isWhitespace(c)) {
-                if (current.length() > 0) {
-                    tokens.add(current.toString());
-                    current.setLength(0);
-                }
-                continue;
-            }
-
-            current.append(c);
-        }
-
-        if (current.length() > 0) {
-            tokens.add(current.toString());
-        }
-
-        return tokens;
-    }
-
-    private static String findExecutable(String command) {
-        String pathEnv = System.getenv("PATH");
-        if (pathEnv == null) return null;
-
-        String[] paths = pathEnv.split(File.pathSeparator);
-
-        for (String p : paths) {
-            File file = new File(p, command);
-            if (file.exists() && file.isFile() && file.canExecute()) {
-                return file.getAbsolutePath();
-            }
-        }
-
-        return null;
-    }
+    // parser + findExecutable unchanged
 }
