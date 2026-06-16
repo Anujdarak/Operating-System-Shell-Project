@@ -1,7 +1,9 @@
 import java.io.File;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Scanner;
+import java.util.Set;
 
 public class Main {
 
@@ -20,7 +22,6 @@ public class Main {
     }
 
     private static final List<Job> jobs = new ArrayList<>();
-    private static int nextJobId = 1;
 
     public static void main(String[] args) throws Exception {
         Scanner sc = new Scanner(System.in);
@@ -88,7 +89,10 @@ public class Main {
                 Job mostRecent = original.get(original.size() - 1);
                 Job secondMost = (original.size() >= 2) ? original.get(original.size() - 2) : null;
 
-                for (Job j : original) {
+                List<Job> display = new ArrayList<>(original);
+                display.sort((a, b) -> Integer.compare(a.id, b.id));
+
+                for (Job j : display) {
                     String marker;
                     if (j == mostRecent) marker = "+";
                     else if (j == secondMost) marker = "-";
@@ -186,7 +190,8 @@ public class Main {
 
                 if (background) {
                     String cmdString = String.join(" ", cmdParts);
-                    Job job = new Job(nextJobId++, pid, cmdString, process);
+                    int id = allocateJobId();
+                    Job job = new Job(id, pid, cmdString, process);
                     jobs.add(job);
                     System.out.println("[" + job.id + "] " + job.pid);
                     continue;
@@ -229,6 +234,19 @@ public class Main {
         }
 
         return null;
+    }
+
+    private static int allocateJobId() {
+        Set<Integer> used = new HashSet<>();
+        for (Job j : jobs) {
+            used.add(j.id);
+        }
+
+        int id = 1;
+        while (used.contains(id)) {
+            id++;
+        }
+        return id;
     }
 
     private static List<Job> reapJobs(boolean showDone) {
