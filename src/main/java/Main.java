@@ -1,4 +1,3 @@
-
 import java.util.Scanner;
 
 public class Main {
@@ -10,7 +9,11 @@ public class Main {
 
             String input = sc.nextLine();
 
-            System.out.println(input + ": command not found");
+            if (input.equals("exit 0")) {
+                System.exit(0);
+            } else {
+                System.out.println(input + ": command not found");
+            }
         }
     }
 }
