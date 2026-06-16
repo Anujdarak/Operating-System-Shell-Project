@@ -52,7 +52,7 @@ public class Main {
                 List<String> parts = parse(input);
                 String cmd = parts.get(1);
 
-                if (cmd.equals("echo") || cmd.equals("exit") || cmd.equals("type") || cmd.equals("pwd") || cmd.equals("cd") || cmd.equals("jobs")) {
+                if (isBuiltin(cmd)) {
                     System.out.println(cmd + " is a shell builtin");
                 } else {
                     String path = findExecutable(cmd);
@@ -105,9 +105,7 @@ public class Main {
                     }
                 }
 
-                String command = cmdParts.get(0);
-                String execPath = findExecutable(command);
-
+                String execPath = findExecutable(cmdParts.get(0));
                 if (execPath == null) {
                     System.out.println(input + ": command not found");
                     continue;
@@ -131,8 +129,6 @@ public class Main {
                     try (PrintStream ps = new PrintStream(new FileOutputStream(out, appendOut))) {
                         process.getInputStream().transferTo(ps);
                     }
-                } else {
-                    process.getInputStream().transferTo(System.out);
                 }
 
                 if (errFile != null) {
@@ -142,13 +138,20 @@ public class Main {
                     try (PrintStream ps = new PrintStream(new FileOutputStream(err, appendErr))) {
                         process.getErrorStream().transferTo(ps);
                     }
-                } else {
-                    process.getErrorStream().transferTo(System.err);
                 }
 
                 process.waitFor();
             }
         }
+    }
+
+    private static boolean isBuiltin(String cmd) {
+        return cmd.equals("echo")
+                || cmd.equals("exit")
+                || cmd.equals("type")
+                || cmd.equals("pwd")
+                || cmd.equals("cd")
+                || cmd.equals("jobs");
     }
 
     private static String findExecutable(String command) {
