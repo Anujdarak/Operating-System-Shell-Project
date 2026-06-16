@@ -1,45 +1,155 @@
+import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Scanner;
 
-private static List<String> parse(String input) {
-    List<String> tokens = new ArrayList<>();
-    StringBuilder current = new StringBuilder();
+public class Main {
 
-    boolean inSingle = false;
-    boolean inDouble = false;
+    public static void main(String[] args) throws Exception {
+        Scanner sc = new Scanner(System.in);
+        String currentDirectory = System.getProperty("user.dir");
 
-    for (int i = 0; i < input.length(); i++) {
-        char c = input.charAt(i);
+        while (true) {
+            System.out.print("$ ");
 
-        // ENTER/EXIT SINGLE QUOTES (only if NOT inside double quotes)
-        if (c == '\'' && !inDouble) {
-            inSingle = !inSingle;
-            continue;
-        }
+            String input = sc.nextLine().trim();
+            if (input.isEmpty()) continue;
 
-        // ENTER/EXIT DOUBLE QUOTES (only if NOT inside single quotes)
-        if (c == '\"' && !inSingle) {
-            inDouble = !inDouble;
-            continue;
-        }
-
-        // WHITESPACE HANDLING (only outside both quotes)
-        if (!inSingle && !inDouble && Character.isWhitespace(c)) {
-            if (current.length() > 0) {
-                tokens.add(current.toString());
-                current.setLength(0);
+            if (input.equals("exit")) {
+                System.exit(0);
             }
-            continue;
+
+            else if (input.equals("pwd")) {
+                System.out.println(currentDirectory);
+            }
+
+            else if (input.startsWith("cd ")) {
+                String path = input.substring(3).trim();
+
+                if (path.equals("~")) {
+                    String home = System.getenv("HOME");
+                    if (home != null) {
+                        currentDirectory = home;
+                    }
+                    continue;
+                }
+
+                File dir = new File(path);
+
+                if (!dir.isAbsolute()) {
+                    dir = new File(currentDirectory, path);
+                }
+
+                if (dir.exists() && dir.isDirectory()) {
+                    currentDirectory = dir.getCanonicalPath();
+                } else {
+                    System.out.println("cd: " + path + ": No such file or directory");
+                }
+            }
+
+            else if (input.startsWith("type ")) {
+                List<String> parts = parse(input);
+                String cmd = parts.get(1);
+
+                if (isBuiltin(cmd)) {
+                    System.out.println(cmd + " is a shell builtin");
+                } else {
+                    String path = findExecutable(cmd);
+
+                    if (path != null) {
+                        System.out.println(cmd + " is " + path);
+                    } else {
+                        System.out.println(cmd + ": not found");
+                    }
+                }
+            }
+
+            else {
+                List<String> parts = parse(input);
+
+                if (parts.isEmpty()) continue;
+
+                String command = parts.get(0);
+                String path = findExecutable(command);
+
+                if (path != null) {
+                    ProcessBuilder pb = new ProcessBuilder(parts);
+                    pb.directory(new File(currentDirectory));
+
+                    Process process = pb.start();
+
+                    process.getInputStream().transferTo(System.out);
+                    process.getErrorStream().transferTo(System.err);
+
+                    process.waitFor();
+                } else {
+                    System.out.println(input + ": command not found");
+                }
+            }
+        }
+    }
+
+    private static boolean isBuiltin(String cmd) {
+        return cmd.equals("echo")
+                || cmd.equals("exit")
+                || cmd.equals("type")
+                || cmd.equals("pwd")
+                || cmd.equals("cd");
+    }
+
+    private static List<String> parse(String input) {
+        List<String> tokens = new ArrayList<>();
+        StringBuilder current = new StringBuilder();
+
+        boolean inSingle = false;
+        boolean inDouble = false;
+
+        for (int i = 0; i < input.length(); i++) {
+            char c = input.charAt(i);
+
+            if (c == '\'' && !inDouble) {
+                inSingle = !inSingle;
+                continue;
+            }
+
+            if (c == '\"' && !inSingle) {
+                inDouble = !inDouble;
+                continue;
+            }
+
+            if (!inSingle && !inDouble && Character.isWhitespace(c)) {
+                if (current.length() > 0) {
+                    tokens.add(current.toString());
+                    current.setLength(0);
+                }
+                continue;
+            }
+
+            current.append(c);
         }
 
-        // NORMAL CHARACTER (inside any mode)
-        current.append(c);
+        if (current.length() > 0) {
+            tokens.add(current.toString());
+        }
+
+        return tokens;
     }
 
-    // flush last token
-    if (current.length() > 0) {
-        tokens.add(current.toString());
-    }
+    private static String findExecutable(String command) {
+        String pathEnv = System.getenv("PATH");
 
-    return tokens;
+        if (pathEnv == null) return null;
+
+        String[] paths = pathEnv.split(File.pathSeparator);
+
+        for (String p : paths) {
+            File file = new File(p, command);
+
+            if (file.exists() && file.isFile() && file.canExecute()) {
+                return file.getAbsolutePath();
+            }
+        }
+
+        return null;
+    }
 }
