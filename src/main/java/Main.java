@@ -83,14 +83,19 @@ public class Main {
                 // List background jobs that are still running
                 if (jobs.isEmpty()) continue;
 
-                // Determine most recent job (last added)
+                // Determine most recent and second most recent jobs
                 Job mostRecent = jobs.get(jobs.size() - 1);
+                Job secondMost = (jobs.size() >= 2) ? jobs.get(jobs.size() - 2) : null;
 
                 for (Job j : jobs) {
                     boolean alive = j.process.isAlive();
                     if (!alive) continue; // only list running jobs in this stage
 
-                    String marker = (j == mostRecent) ? "+" : " ";
+                    String marker;
+                    if (j == mostRecent) marker = "+";
+                    else if (j == secondMost) marker = "-";
+                    else marker = " ";
+
                     String status = "Running";
                     int pad = 24 - status.length();
                     if (pad < 0) pad = 0;
