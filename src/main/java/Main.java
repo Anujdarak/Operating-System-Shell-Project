@@ -48,6 +48,25 @@ public class Main {
                 }
             }
 
+            else if (input.startsWith("type ")) {
+                List<String> parts = parse(input);
+                if (parts.size() < 2) continue;
+
+                String cmd = parts.get(1);
+
+                if (isBuiltin(cmd)) {
+                    System.out.println(cmd + " is a shell builtin");
+                } else {
+                    String path = findExecutable(cmd);
+
+                    if (path != null) {
+                        System.out.println(cmd + " is " + path);
+                    } else {
+                        System.out.println(cmd + ": not found");
+                    }
+                }
+            }
+
             else {
                 List<String> parts = parse(input);
                 if (parts.isEmpty()) continue;
@@ -79,7 +98,9 @@ public class Main {
 
                     if (outputFile != null) {
                         File out = new File(outputFile);
-                        out.getParentFile().mkdirs();
+                        if (out.getParentFile() != null) {
+                            out.getParentFile().mkdirs();
+                        }
 
                         try (PrintStream ps = new PrintStream(new FileOutputStream(out))) {
                             process.getInputStream().transferTo(ps);
@@ -97,6 +118,14 @@ public class Main {
                 }
             }
         }
+    }
+
+    private static boolean isBuiltin(String cmd) {
+        return cmd.equals("echo")
+                || cmd.equals("exit")
+                || cmd.equals("type")
+                || cmd.equals("pwd")
+                || cmd.equals("cd");
     }
 
     private static List<String> parse(String input) {
