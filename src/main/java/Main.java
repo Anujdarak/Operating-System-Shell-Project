@@ -238,61 +238,179 @@ public class Main {
 
     private static void executePipeline(List<String> leftCmd, List<String> rightCmd, 
                                        String currentDirectory, boolean background) throws Exception {
-        // Verify both commands exist
-        if (findExecutable(leftCmd.get(0), currentDirectory) == null) {
-            System.out.println(leftCmd.get(0) + ": command not found");
-            return;
-        }
-        if (findExecutable(rightCmd.get(0), currentDirectory) == null) {
-            System.out.println(rightCmd.get(0) + ": command not found");
-            return;
-        }
+        boolean leftIsBuiltin = isBuiltin(leftCmd.get(0));
+        boolean rightIsBuiltin = isBuiltin(rightCmd.get(0));
 
-        // Create first process with piped output
-        ProcessBuilder pb1 = new ProcessBuilder(leftCmd);
-        pb1.directory(new File(currentDirectory));
-        pb1.redirectError(ProcessBuilder.Redirect.INHERIT);
-        Process process1 = pb1.start();
-
-        // Create second process with piped input
-        ProcessBuilder pb2 = new ProcessBuilder(rightCmd);
-        pb2.directory(new File(currentDirectory));
-        pb2.redirectError(ProcessBuilder.Redirect.INHERIT);
-        pb2.redirectInput(ProcessBuilder.Redirect.PIPE);
-        pb2.redirectOutput(ProcessBuilder.Redirect.INHERIT);
-        Process process2 = pb2.start();
-
-        // Connect process1's output to process2's input in a separate thread
-        Thread pipeThread = new Thread(() -> {
-            try {
-                InputStream in1 = process1.getInputStream();
-                OutputStream out2 = process2.getOutputStream();
+        if (leftIsBuiltin && rightIsBuiltin) {
+            // Both are built-ins
+            String leftOutput = executeBuiltinCommand(leftCmd, currentDirectory);
+            executeBuiltinWithInput(rightCmd, leftOutput, currentDirectory);
+        } else if (leftIsBuiltin && !rightIsBuiltin) {
+            // Left is built-in, right is external
+            String leftOutput = executeBuiltinCommand(leftCmd, currentDirectory);
+            byte[] inputBytes = leftOutput.getBytes("UTF-8");
+            
+            if (findExecutable(rightCmd.get(0), currentDirectory) == null) {
+                System.out.println(rightCmd.get(0) + ": command not found");
+                return;
+            }
+            
+            ProcessBuilder pb = new ProcessBuilder(rightCmd);
+            pb.directory(new File(currentDirectory));
+            pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+            pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+            Process process = pb.start();
+            
+            // Write the built-in output to the process's stdin
+            try (OutputStream out = process.getOutputStream()) {
+                out.write(inputBytes);
+                out.flush();
+            }
+            
+            if (!background) {
+                process.waitFor();
+            } else {
+                String cmdString = String.join(" ", leftCmd) + " | " + String.join(" ", rightCmd);
+                int id = allocateJobId();
+                Job job = new Job(id, process.pid(), cmdString, process);
+                jobs.add(job);
+                System.out.println("[" + job.id + "] " + job.pid);
+            }
+        } else if (!leftIsBuiltin && rightIsBuiltin) {
+            // Left is external, right is built-in
+            if (findExecutable(leftCmd.get(0), currentDirectory) == null) {
+                System.out.println(leftCmd.get(0) + ": command not found");
+                return;
+            }
+            
+            ProcessBuilder pb = new ProcessBuilder(leftCmd);
+            pb.directory(new File(currentDirectory));
+            pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+            Process process = pb.start();
+            
+            // Read output from process and pass to built-in (if it uses stdin)
+            StringBuilder input = new StringBuilder();
+            try (InputStream in = process.getInputStream()) {
                 byte[] buffer = new byte[4096];
                 int len;
-                while ((len = in1.read(buffer)) != -1) {
-                    out2.write(buffer, 0, len);
-                    out2.flush();
+                while ((len = in.read(buffer)) != -1) {
+                    input.append(new String(buffer, 0, len, "UTF-8"));
                 }
-                out2.close();
-            } catch (Exception e) {
-                // Silently handle exceptions in pipe thread
             }
-        });
-        pipeThread.setDaemon(true);
-        pipeThread.start();
-
-        if (background) {
-            // For background pipelines, just track the final process
-            String cmdString = String.join(" ", leftCmd) + " | " + String.join(" ", rightCmd);
-            int id = allocateJobId();
-            Job job = new Job(id, process2.pid(), cmdString, process2);
-            jobs.add(job);
-            System.out.println("[" + job.id + "] " + job.pid);
+            
+            process.waitFor();
+            
+            // Execute the built-in (it may or may not use the input)
+            executeBuiltinWithInput(rightCmd, input.toString(), currentDirectory);
         } else {
-            // Wait for both processes to complete
-            process1.waitFor();
-            process2.waitFor();
+            // Both are external - original implementation
+            if (findExecutable(leftCmd.get(0), currentDirectory) == null) {
+                System.out.println(leftCmd.get(0) + ": command not found");
+                return;
+            }
+            if (findExecutable(rightCmd.get(0), currentDirectory) == null) {
+                System.out.println(rightCmd.get(0) + ": command not found");
+                return;
+            }
+
+            ProcessBuilder pb1 = new ProcessBuilder(leftCmd);
+            pb1.directory(new File(currentDirectory));
+            pb1.redirectError(ProcessBuilder.Redirect.INHERIT);
+            Process process1 = pb1.start();
+
+            ProcessBuilder pb2 = new ProcessBuilder(rightCmd);
+            pb2.directory(new File(currentDirectory));
+            pb2.redirectError(ProcessBuilder.Redirect.INHERIT);
+            pb2.redirectInput(ProcessBuilder.Redirect.PIPE);
+            pb2.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+            Process process2 = pb2.start();
+
+            Thread pipeThread = new Thread(() -> {
+                try {
+                    InputStream in1 = process1.getInputStream();
+                    OutputStream out2 = process2.getOutputStream();
+                    byte[] buffer = new byte[4096];
+                    int len;
+                    while ((len = in1.read(buffer)) != -1) {
+                        out2.write(buffer, 0, len);
+                        out2.flush();
+                    }
+                    out2.close();
+                } catch (Exception e) {
+                    // Silently handle exceptions in pipe thread
+                }
+            });
+            pipeThread.setDaemon(true);
+            pipeThread.start();
+
+            if (background) {
+                String cmdString = String.join(" ", leftCmd) + " | " + String.join(" ", rightCmd);
+                int id = allocateJobId();
+                Job job = new Job(id, process2.pid(), cmdString, process2);
+                jobs.add(job);
+                System.out.println("[" + job.id + "] " + job.pid);
+            } else {
+                process1.waitFor();
+                process2.waitFor();
+            }
         }
+    }
+
+    private static String executeBuiltinCommand(List<String> cmd, String currentDirectory) throws Exception {
+        StringBuilder output = new StringBuilder();
+        String command = cmd.get(0);
+        
+        if (command.equals("echo")) {
+            for (int i = 1; i < cmd.size(); i++) {
+                if (i > 1) output.append(" ");
+                output.append(cmd.get(i));
+            }
+            output.append("\n");
+        } else if (command.equals("type")) {
+            String arg = cmd.size() > 1 ? cmd.get(1) : "";
+            if (isBuiltin(arg)) {
+                output.append(arg).append(" is a shell builtin\n");
+            } else {
+                String path = findExecutable(arg, currentDirectory);
+                if (path != null) {
+                    output.append(arg).append(" is ").append(path).append("\n");
+                } else {
+                    output.append(arg).append(": not found\n");
+                }
+            }
+        } else if (command.equals("pwd")) {
+            output.append(currentDirectory).append("\n");
+        }
+        // Note: echo, exit, cd, jobs are handled specially and shouldn't appear in normal pipelines
+        
+        return output.toString();
+    }
+
+    private static void executeBuiltinWithInput(List<String> cmd, String input, String currentDirectory) throws Exception {
+        String command = cmd.get(0);
+        
+        if (command.equals("echo")) {
+            for (int i = 1; i < cmd.size(); i++) {
+                if (i > 1) System.out.print(" ");
+                System.out.print(cmd.get(i));
+            }
+            System.out.println();
+        } else if (command.equals("type")) {
+            String arg = cmd.size() > 1 ? cmd.get(1) : "";
+            if (isBuiltin(arg)) {
+                System.out.println(arg + " is a shell builtin");
+            } else {
+                String path = findExecutable(arg, currentDirectory);
+                if (path != null) {
+                    System.out.println(arg + " is " + path);
+                } else {
+                    System.out.println(arg + ": not found");
+                }
+            }
+        } else if (command.equals("pwd")) {
+            System.out.println(currentDirectory);
+        }
+        // Note: The input parameter is available but not all built-ins use it
     }
 
     private static boolean isBuiltin(String cmd) {
