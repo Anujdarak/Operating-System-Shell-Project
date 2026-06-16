@@ -1,6 +1,4 @@
 import java.io.File;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Scanner;
 
 public class Main {
@@ -41,17 +39,18 @@ public class Main {
                 String path = findExecutable(parts[0]);
 
                 if (path != null) {
-                    List<String> command = new ArrayList<>();
-                    command.add(path);
+                    ProcessBuilder pb = new ProcessBuilder(parts);
 
-                    for (int i = 1; i < parts.length; i++) {
-                        command.add(parts[i]);
-                    }
+                    pb.environment().put(
+                        "PATH",
+                        System.getenv("PATH")
+                    );
 
-                    ProcessBuilder pb = new ProcessBuilder(command);
                     Process process = pb.start();
 
                     process.getInputStream().transferTo(System.out);
+                    process.getErrorStream().transferTo(System.err);
+
                     process.waitFor();
                 } else {
                     System.out.println(input + ": command not found");
