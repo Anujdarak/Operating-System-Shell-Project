@@ -72,17 +72,25 @@ public class Main {
                 if (parts.isEmpty()) continue;
 
                 List<String> commandParts = new ArrayList<>();
-                String outputFile = null;
+                String outFile = null;
+                String errFile = null;
 
                 for (int i = 0; i < parts.size(); i++) {
                     String p = parts.get(i);
 
                     if (p.equals(">") || p.equals("1>")) {
                         if (i + 1 < parts.size()) {
-                            outputFile = parts.get(i + 1);
+                            outFile = parts.get(i + 1);
                             i++;
                         }
-                    } else {
+                    }
+                    else if (p.equals("2>")) {
+                        if (i + 1 < parts.size()) {
+                            errFile = parts.get(i + 1);
+                            i++;
+                        }
+                    }
+                    else {
                         commandParts.add(p);
                     }
                 }
@@ -96,19 +104,27 @@ public class Main {
 
                     Process process = pb.start();
 
-                    if (outputFile != null) {
-                        File out = new File(outputFile);
+                    if (outFile != null) {
+                        File out = new File(outFile);
                         if (out.getParentFile() != null) {
                             out.getParentFile().mkdirs();
                         }
-
                         try (PrintStream ps = new PrintStream(new FileOutputStream(out))) {
                             process.getInputStream().transferTo(ps);
                         }
-
-                        process.getErrorStream().transferTo(System.err);
                     } else {
                         process.getInputStream().transferTo(System.out);
+                    }
+
+                    if (errFile != null) {
+                        File err = new File(errFile);
+                        if (err.getParentFile() != null) {
+                            err.getParentFile().mkdirs();
+                        }
+                        try (PrintStream ps = new PrintStream(new FileOutputStream(err))) {
+                            process.getErrorStream().transferTo(ps);
+                        }
+                    } else {
                         process.getErrorStream().transferTo(System.err);
                     }
 
