@@ -27,7 +27,7 @@ public class Main {
         String currentDirectory = System.getProperty("user.dir");
 
         while (true) {
-            reapJobs();
+            reapJobs(true);
             System.out.print("$ ");
 
             String input = sc.nextLine();
@@ -81,25 +81,35 @@ public class Main {
             }
 
             else if (input.equals("jobs")) {
-                reapJobs();
-                if (jobs.isEmpty()) continue;
+                List<Job> original = new ArrayList<>(jobs);
+                List<Job> doneJobs = reapJobs(false);
+                if (original.isEmpty()) continue;
 
-                Job mostRecent = jobs.get(jobs.size() - 1);
-                Job secondMost = (jobs.size() >= 2) ? jobs.get(jobs.size() - 2) : null;
+                Job mostRecent = original.get(original.size() - 1);
+                Job secondMost = (original.size() >= 2) ? original.get(original.size() - 2) : null;
 
-                for (Job j : jobs) {
+                for (Job j : original) {
                     String marker;
                     if (j == mostRecent) marker = "+";
                     else if (j == secondMost) marker = "-";
                     else marker = " ";
 
-                    String status = "Running";
+                    String status;
+                    String suffix;
+                    if (doneJobs.contains(j)) {
+                        status = "Done";
+                        suffix = "";
+                    } else {
+                        status = "Running";
+                        suffix = " &";
+                    }
+
                     int pad = 24 - status.length();
                     if (pad < 0) pad = 0;
                     StringBuilder sb = new StringBuilder();
                     for (int k = 0; k < pad; k++) sb.append(' ');
 
-                    System.out.println("[" + j.id + "]" + marker + "  " + status + sb.toString() + j.command + " &");
+                    System.out.println("[" + j.id + "]" + marker + "  " + status + sb.toString() + j.command + suffix);
                 }
             }
 
@@ -221,27 +231,46 @@ public class Main {
         return null;
     }
 
-    private static void reapJobs() {
-        if (jobs.isEmpty()) return;
+    private static List<Job> reapJobs(boolean showDone) {
+        List<Job> done = new ArrayList<>();
+        if (jobs.isEmpty()) return done;
+
+        Job mostRecent = jobs.get(jobs.size() - 1);
+        Job secondMost = (jobs.size() >= 2) ? jobs.get(jobs.size() - 2) : null;
 
         List<Job> remaining = new ArrayList<>();
         for (Job j : jobs) {
-            if (j.process.isAlive()) {
-                remaining.add(j);
-                continue;
+            boolean alive = j.process.isAlive();
+            if (alive) {
+                try {
+                    alive = !j.process.waitFor(0, java.util.concurrent.TimeUnit.MILLISECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
             }
 
-            String marker = (j == jobs.get(jobs.size() - 1)) ? "+" : (j == (jobs.size() >= 2 ? jobs.get(jobs.size() - 2) : null) ? "-" : " ");
-            String status = "Done";
-            int pad = 24 - status.length();
-            if (pad < 0) pad = 0;
-            StringBuilder sb = new StringBuilder();
-            for (int k = 0; k < pad; k++) sb.append(' ');
-            System.out.println("[" + j.id + "]" + marker + "  " + status + sb.toString() + j.command);
+            if (alive) {
+                remaining.add(j);
+            } else {
+                done.add(j);
+                if (showDone) {
+                    String marker;
+                    if (j == mostRecent) marker = "+";
+                    else if (j == secondMost) marker = "-";
+                    else marker = " ";
+                    String status = "Done";
+                    int pad = 24 - status.length();
+                    if (pad < 0) pad = 0;
+                    StringBuilder sb = new StringBuilder();
+                    for (int k = 0; k < pad; k++) sb.append(' ');
+                    System.out.println("[" + j.id + "]" + marker + "  " + status + sb.toString() + j.command);
+                }
+            }
         }
 
         jobs.clear();
         jobs.addAll(remaining);
+        return done;
     }
 
     private static List<String> parse(String input) {
