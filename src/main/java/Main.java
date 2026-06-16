@@ -67,6 +67,11 @@ public class Main {
                 }
             }
 
+            // ✅ NEW: jobs builtin (empty implementation)
+            else if (input.equals("jobs")) {
+                // intentionally empty (future stages will implement)
+            }
+
             else {
                 List<String> parts = parse(input);
                 if (parts.isEmpty()) continue;
@@ -82,25 +87,21 @@ public class Main {
                 for (int i = 0; i < parts.size(); i++) {
                     String p = parts.get(i);
 
-                    // STDOUT overwrite
                     if (p.equals(">") || p.equals("1>")) {
                         outFile = parts.get(++i);
                         appendOut = false;
                     }
 
-                    // STDOUT append
                     else if (p.equals(">>") || p.equals("1>>")) {
                         outFile = parts.get(++i);
                         appendOut = true;
                     }
 
-                    // STDERR overwrite
                     else if (p.equals("2>")) {
                         errFile = parts.get(++i);
                         appendErr = false;
                     }
 
-                    // STDERR append (NEW)
                     else if (p.equals("2>>")) {
                         errFile = parts.get(++i);
                         appendErr = true;
@@ -120,7 +121,7 @@ public class Main {
 
                     Process process = pb.start();
 
-                    // STDOUT
+                    // stdout
                     if (outFile != null) {
                         File out = new File(outFile);
                         if (out.getParentFile() != null) out.getParentFile().mkdirs();
@@ -133,7 +134,7 @@ public class Main {
                         process.getInputStream().transferTo(System.out);
                     }
 
-                    // STDERR (NOW SUPPORTS APPEND)
+                    // stderr
                     if (errFile != null) {
                         File err = new File(errFile);
                         if (err.getParentFile() != null) err.getParentFile().mkdirs();
@@ -159,7 +160,8 @@ public class Main {
                 || cmd.equals("exit")
                 || cmd.equals("type")
                 || cmd.equals("pwd")
-                || cmd.equals("cd");
+                || cmd.equals("cd")
+                || cmd.equals("jobs"); // ✅ ADDED
     }
 
     private static List<String> parse(String input) {
