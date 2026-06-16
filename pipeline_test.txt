@@ -1,0 +1,2 @@
+cmd /c "echo one two three" | findstr one | findstr two
+exit
