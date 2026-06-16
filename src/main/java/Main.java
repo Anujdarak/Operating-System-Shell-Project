@@ -1,4 +1,6 @@
 import java.io.File;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -128,77 +130,168 @@ public class Main {
                     parts.remove(parts.size() - 1);
                 }
 
-                List<String> cmdParts = new ArrayList<>();
-
-                String outFile = null;
-                String errFile = null;
-                boolean appendOut = false;
-                boolean appendErr = false;
-
+                // Check for pipeline
+                int pipeIndex = -1;
                 for (int i = 0; i < parts.size(); i++) {
-                    String p = parts.get(i);
-
-                    if (p.equals(">") || p.equals("1>")) {
-                        outFile = parts.get(++i);
-                        appendOut = false;
-                    } else if (p.equals(">>") || p.equals("1>>")) {
-                        outFile = parts.get(++i);
-                        appendOut = true;
-                    } else if (p.equals("2>")) {
-                        errFile = parts.get(++i);
-                        appendErr = false;
-                    } else if (p.equals("2>>")) {
-                        errFile = parts.get(++i);
-                        appendErr = true;
-                    } else {
-                        cmdParts.add(p);
+                    if (parts.get(i).equals("|")) {
+                        pipeIndex = i;
+                        break;
                     }
                 }
 
-                if (cmdParts.isEmpty()) continue;
+                if (pipeIndex != -1) {
+                    // Handle pipeline
+                    List<String> leftCmd = new ArrayList<>();
+                    List<String> rightCmd = new ArrayList<>();
 
-                if (findExecutable(cmdParts.get(0), currentDirectory) == null) {
-                    System.out.println(input + ": command not found");
-                    continue;
-                }
+                    for (int i = 0; i < pipeIndex; i++) {
+                        leftCmd.add(parts.get(i));
+                    }
 
-                ProcessBuilder pb = new ProcessBuilder(cmdParts);
-                pb.directory(new File(currentDirectory));
+                    for (int i = pipeIndex + 1; i < parts.size(); i++) {
+                        rightCmd.add(parts.get(i));
+                    }
 
-                // Configure stdout redirection
-                if (outFile != null) {
-                    File out = new File(outFile);
-                    if (!out.isAbsolute()) out = new File(currentDirectory, outFile);
-                    if (out.getParentFile() != null) out.getParentFile().mkdirs();
-                    pb.redirectOutput(appendOut ? ProcessBuilder.Redirect.appendTo(out) : ProcessBuilder.Redirect.to(out));
+                    if (leftCmd.isEmpty() || rightCmd.isEmpty()) continue;
+
+                    try {
+                        executePipeline(leftCmd, rightCmd, currentDirectory, background);
+                    } catch (Exception e) {
+                        System.out.println("Error executing pipeline: " + e.getMessage());
+                    }
                 } else {
-                    pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                    // Handle single command
+                    List<String> cmdParts = new ArrayList<>();
+
+                    String outFile = null;
+                    String errFile = null;
+                    boolean appendOut = false;
+                    boolean appendErr = false;
+
+                    for (int i = 0; i < parts.size(); i++) {
+                        String p = parts.get(i);
+
+                        if (p.equals(">") || p.equals("1>")) {
+                            outFile = parts.get(++i);
+                            appendOut = false;
+                        } else if (p.equals(">>") || p.equals("1>>")) {
+                            outFile = parts.get(++i);
+                            appendOut = true;
+                        } else if (p.equals("2>")) {
+                            errFile = parts.get(++i);
+                            appendErr = false;
+                        } else if (p.equals("2>>")) {
+                            errFile = parts.get(++i);
+                            appendErr = true;
+                        } else {
+                            cmdParts.add(p);
+                        }
+                    }
+
+                    if (cmdParts.isEmpty()) continue;
+
+                    if (findExecutable(cmdParts.get(0), currentDirectory) == null) {
+                        System.out.println(input + ": command not found");
+                        continue;
+                    }
+
+                    ProcessBuilder pb = new ProcessBuilder(cmdParts);
+                    pb.directory(new File(currentDirectory));
+
+                    // Configure stdout redirection
+                    if (outFile != null) {
+                        File out = new File(outFile);
+                        if (!out.isAbsolute()) out = new File(currentDirectory, outFile);
+                        if (out.getParentFile() != null) out.getParentFile().mkdirs();
+                        pb.redirectOutput(appendOut ? ProcessBuilder.Redirect.appendTo(out) : ProcessBuilder.Redirect.to(out));
+                    } else {
+                        pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                    }
+
+                    // Configure stderr redirection
+                    if (errFile != null) {
+                        File err = new File(errFile);
+                        if (!err.isAbsolute()) err = new File(currentDirectory, errFile);
+                        if (err.getParentFile() != null) err.getParentFile().mkdirs();
+                        pb.redirectError(appendErr ? ProcessBuilder.Redirect.appendTo(err) : ProcessBuilder.Redirect.to(err));
+                    } else {
+                        pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+                    }
+
+                    Process process = pb.start();
+                    int pid = (int) process.pid();
+
+                    if (background) {
+                        String cmdString = String.join(" ", cmdParts);
+                        int id = allocateJobId();
+                        Job job = new Job(id, pid, cmdString, process);
+                        jobs.add(job);
+                        System.out.println("[" + job.id + "] " + job.pid);
+                        continue;
+                    }
+
+                    process.waitFor();
                 }
-
-                // Configure stderr redirection
-                if (errFile != null) {
-                    File err = new File(errFile);
-                    if (!err.isAbsolute()) err = new File(currentDirectory, errFile);
-                    if (err.getParentFile() != null) err.getParentFile().mkdirs();
-                    pb.redirectError(appendErr ? ProcessBuilder.Redirect.appendTo(err) : ProcessBuilder.Redirect.to(err));
-                } else {
-                    pb.redirectError(ProcessBuilder.Redirect.INHERIT);
-                }
-
-                Process process = pb.start();
-                int pid = (int) process.pid();
-
-                if (background) {
-                    String cmdString = String.join(" ", cmdParts);
-                    int id = allocateJobId();
-                    Job job = new Job(id, pid, cmdString, process);
-                    jobs.add(job);
-                    System.out.println("[" + job.id + "] " + job.pid);
-                    continue;
-                }
-
-                process.waitFor();
             }
+        }
+    }
+
+    private static void executePipeline(List<String> leftCmd, List<String> rightCmd, 
+                                       String currentDirectory, boolean background) throws Exception {
+        // Verify both commands exist
+        if (findExecutable(leftCmd.get(0), currentDirectory) == null) {
+            System.out.println(leftCmd.get(0) + ": command not found");
+            return;
+        }
+        if (findExecutable(rightCmd.get(0), currentDirectory) == null) {
+            System.out.println(rightCmd.get(0) + ": command not found");
+            return;
+        }
+
+        // Create first process with piped output
+        ProcessBuilder pb1 = new ProcessBuilder(leftCmd);
+        pb1.directory(new File(currentDirectory));
+        pb1.redirectError(ProcessBuilder.Redirect.INHERIT);
+        Process process1 = pb1.start();
+
+        // Create second process with piped input
+        ProcessBuilder pb2 = new ProcessBuilder(rightCmd);
+        pb2.directory(new File(currentDirectory));
+        pb2.redirectError(ProcessBuilder.Redirect.INHERIT);
+        pb2.redirectInput(ProcessBuilder.Redirect.PIPE);
+        pb2.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+        Process process2 = pb2.start();
+
+        // Connect process1's output to process2's input in a separate thread
+        Thread pipeThread = new Thread(() -> {
+            try {
+                InputStream in1 = process1.getInputStream();
+                OutputStream out2 = process2.getOutputStream();
+                byte[] buffer = new byte[4096];
+                int len;
+                while ((len = in1.read(buffer)) != -1) {
+                    out2.write(buffer, 0, len);
+                    out2.flush();
+                }
+                out2.close();
+            } catch (Exception e) {
+                // Silently handle exceptions in pipe thread
+            }
+        });
+        pipeThread.setDaemon(true);
+        pipeThread.start();
+
+        if (background) {
+            // For background pipelines, just track the final process
+            String cmdString = String.join(" ", leftCmd) + " | " + String.join(" ", rightCmd);
+            int id = allocateJobId();
+            Job job = new Job(id, process2.pid(), cmdString, process2);
+            jobs.add(job);
+            System.out.println("[" + job.id + "] " + job.pid);
+        } else {
+            // Wait for both processes to complete
+            process1.waitFor();
+            process2.waitFor();
         }
     }
 
