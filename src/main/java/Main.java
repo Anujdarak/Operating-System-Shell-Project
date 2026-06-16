@@ -65,7 +65,7 @@ public class Main {
             }
 
             else if (input.equals("jobs")) {
-                // empty
+                // stage placeholder
             }
 
             else {
@@ -79,11 +79,10 @@ public class Main {
                     parts.remove(parts.size() - 1);
                 }
 
-                List<String> commandParts = new ArrayList<>();
+                List<String> cmdParts = new ArrayList<>();
 
                 String outFile = null;
                 String errFile = null;
-
                 boolean appendOut = false;
                 boolean appendErr = false;
 
@@ -94,76 +93,67 @@ public class Main {
                         outFile = parts.get(++i);
                         appendOut = false;
                     }
-
                     else if (p.equals(">>") || p.equals("1>>")) {
                         outFile = parts.get(++i);
                         appendOut = true;
                     }
-
                     else if (p.equals("2>")) {
                         errFile = parts.get(++i);
                         appendErr = false;
                     }
-
                     else if (p.equals("2>>")) {
                         errFile = parts.get(++i);
                         appendErr = true;
                     }
-
                     else {
-                        commandParts.add(p);
+                        cmdParts.add(p);
                     }
                 }
 
-                String command = commandParts.get(0);
-                String path = findExecutable(command);
+                String command = cmdParts.get(0);
+                String execPath = findExecutable(command);
 
-                if (path != null) {
-                    ProcessBuilder pb = new ProcessBuilder(commandParts);
-                    pb.directory(new File(currentDirectory));
-
-                    Process process = pb.start();
-
-                    int pid = (int) process.pid();
-
-                    if (background) {
-                        System.out.println("[1] " + pid);
-
-                        // 🔥 IMPORTANT FIX:
-                        // DO NOTHING ELSE → let process inherit terminal I/O naturally
-                        continue;
-                    }
-
-                    // foreground: handle redirection logic
-
-                    if (outFile != null) {
-                        File out = new File(outFile);
-                        if (out.getParentFile() != null) out.getParentFile().mkdirs();
-
-                        try (PrintStream ps = new PrintStream(
-                                new FileOutputStream(out, appendOut))) {
-                            process.getInputStream().transferTo(ps);
-                        }
-                    } else {
-                        process.getInputStream().transferTo(System.out);
-                    }
-
-                    if (errFile != null) {
-                        File err = new File(errFile);
-                        if (err.getParentFile() != null) err.getParentFile().mkdirs();
-
-                        try (PrintStream ps = new PrintStream(
-                                new FileOutputStream(err, appendErr))) {
-                            process.getErrorStream().transferTo(ps);
-                        }
-                    } else {
-                        process.getErrorStream().transferTo(System.err);
-                    }
-
-                    process.waitFor();
-                } else {
+                if (execPath == null) {
                     System.out.println(input + ": command not found");
+                    continue;
                 }
+
+                ProcessBuilder pb = new ProcessBuilder(cmdParts);
+                pb.directory(new File(currentDirectory));
+                Process process = pb.start();
+
+                int pid = (int) process.pid();
+
+                if (background) {
+                    System.out.println("[1] " + pid);
+                    continue;
+                }
+
+                if (outFile != null) {
+                    File out = new File(outFile);
+                    if (out.getParentFile() != null) out.getParentFile().mkdirs();
+
+                    try (PrintStream ps = new PrintStream(
+                            new FileOutputStream(out, appendOut))) {
+                        process.getInputStream().transferTo(ps);
+                    }
+                } else {
+                    process.getInputStream().transferTo(System.out);
+                }
+
+                if (errFile != null) {
+                    File err = new File(errFile);
+                    if (err.getParentFile() != null) err.getParentFile().mkdirs();
+
+                    try (PrintStream ps = new PrintStream(
+                            new FileOutputStream(err, appendErr))) {
+                        process.getErrorStream().transferTo(ps);
+                    }
+                } else {
+                    process.getErrorStream().transferTo(System.err);
+                }
+
+                process.waitFor();
             }
         }
     }
@@ -177,5 +167,75 @@ public class Main {
                 || cmd.equals("jobs");
     }
 
-    // parser + findExecutable unchanged
+    private static String findExecutable(String command) {
+        String pathEnv = System.getenv("PATH");
+        if (pathEnv == null) return null;
+
+        String[] paths = pathEnv.split(File.pathSeparator);
+
+        for (String p : paths) {
+            File file = new File(p, command);
+            if (file.exists() && file.isFile() && file.canExecute()) {
+                return file.getAbsolutePath();
+            }
+        }
+        return null;
+    }
+
+    private static List<String> parse(String input) {
+        List<String> tokens = new ArrayList<>();
+        StringBuilder cur = new StringBuilder();
+
+        boolean inSingle = false;
+        boolean inDouble = false;
+
+        for (int i = 0; i < input.length(); i++) {
+            char c = input.charAt(i);
+
+            if (!inSingle && !inDouble && c == '\\') {
+                if (i + 1 < input.length()) {
+                    i++;
+                    cur.append(input.charAt(i));
+                }
+                continue;
+            }
+
+            if (c == '\'' && !inDouble) {
+                inSingle = !inSingle;
+                continue;
+            }
+
+            if (c == '"' && !inSingle) {
+                inDouble = !inDouble;
+                continue;
+            }
+
+            if (inDouble && c == '\\') {
+                if (i + 1 < input.length()) {
+                    char n = input.charAt(i + 1);
+                    if (n == '"' || n == '\\') {
+                        cur.append(n);
+                        i++;
+                        continue;
+                    }
+                }
+                cur.append(c);
+                continue;
+            }
+
+            if (!inSingle && !inDouble && Character.isWhitespace(c)) {
+                if (cur.length() > 0) {
+                    tokens.add(cur.toString());
+                    cur.setLength(0);
+                }
+                continue;
+            }
+
+            cur.append(c);
+        }
+
+        if (cur.length() > 0) tokens.add(cur.toString());
+
+        return tokens;
+    }
 }
