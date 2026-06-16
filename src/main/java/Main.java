@@ -5,6 +5,23 @@ import java.util.Scanner;
 
 public class Main {
 
+    private static class Job {
+        final int id;
+        final long pid;
+        final String command;
+        final Process process;
+
+        Job(int id, long pid, String command, Process process) {
+            this.id = id;
+            this.pid = pid;
+            this.command = command;
+            this.process = process;
+        }
+    }
+
+    private static final List<Job> jobs = new ArrayList<>();
+    private static int nextJobId = 1;
+
     public static void main(String[] args) throws Exception {
         Scanner sc = new Scanner(System.in);
         String currentDirectory = System.getProperty("user.dir");
@@ -63,6 +80,25 @@ public class Main {
             }
 
             else if (input.equals("jobs")) {
+                // List background jobs that are still running
+                if (jobs.isEmpty()) continue;
+
+                // Determine most recent job (last added)
+                Job mostRecent = jobs.get(jobs.size() - 1);
+
+                for (Job j : jobs) {
+                    boolean alive = j.process.isAlive();
+                    if (!alive) continue; // only list running jobs in this stage
+
+                    String marker = (j == mostRecent) ? "+" : " ";
+                    String status = "Running";
+                    int pad = 24 - status.length();
+                    if (pad < 0) pad = 0;
+                    StringBuilder sb = new StringBuilder();
+                    for (int k = 0; k < pad; k++) sb.append(' ');
+
+                    System.out.println("[" + j.id + "]" + marker + "  " + status + sb.toString() + j.command + " &");
+                }
             }
 
             else {
@@ -137,7 +173,10 @@ public class Main {
                 int pid = (int) process.pid();
 
                 if (background) {
-                    System.out.println("[1] " + pid);
+                    String cmdString = String.join(" ", cmdParts);
+                    Job job = new Job(nextJobId++, pid, cmdString, process);
+                    jobs.add(job);
+                    System.out.println("[" + job.id + "] " + job.pid);
                     continue;
                 }
 
